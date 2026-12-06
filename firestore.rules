@@ -1,0 +1,1438 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Security Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true
+        || (
+          'firebase' in request.auth.token
+          && request.auth.token.firebase.sign_in_provider == 'microsoft.com'
+          && 'email' in request.auth.token
+          && request.auth.token.email is string
+          && request.auth.token.email.size() > 0
+        )
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'h8168569@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function hasUserDoc() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userProfileData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isApprovedMember() {
+      return isBootstrappedAdmin() || (
+        isVerified()
+        && hasUserDoc()
+        && userProfileData().accessStatus == 'approved'
+      );
+    }
+
+    function hasPerm(permKey) {
+      return isAdmin() || (
+        isApprovedMember()
+        && permKey in userProfileData().permissions
+        && userProfileData().permissions[permKey] == true
+      );
+    }
+
+    function canAccessActivityLog() {
+      return isAdmin() || (
+        isApprovedMember() && (
+          userProfileData().pmsRole in ['ceo', 'project_director']
+          || ('canViewActivityLog' in userProfileData().permissions && userProfileData().permissions.canViewActivityLog == true)
+        )
+      );
+    }
+
+    function canAccessAccounts() {
+      return isAdmin() || (
+        isApprovedMember() && (
+          userProfileData().pmsRole in ['ceo', 'project_director']
+          || ('canManageAccounts' in userProfileData().permissions && userProfileData().permissions.canManageAccounts == true)
+        )
+      );
+    }
+
+    function canAccessProcurement() {
+      return isAdmin() || (
+        isApprovedMember() && (
+          userProfileData().pmsRole in ['ceo', 'project_director']
+          || ('canManageProcurement' in userProfileData().permissions && userProfileData().permissions.canManageProcurement == true)
+        )
+      );
+    }
+
+    function canAccessAttendance() {
+      return isAdmin() || (
+        isApprovedMember() && (
+          userProfileData().pmsRole in ['ceo', 'project_director']
+          || ('canManageAttendance' in userProfileData().permissions && userProfileData().permissions.canManageAttendance == true)
+        )
+      );
+    }
+
+    function canAccessProject(projectId) {
+      return isAdmin() || (
+        isApprovedMember() && (
+          userProfileData().pmsRole != 'site_engineer'
+          || ('assignedProjectIds' in userProfileData() && projectId in userProfileData().assignedProjectIds)
+        )
+      );
+    }
+
+    function isValidAssignedProjectIds(list) {
+      return list is list
+        && list.size() <= 100
+        && (list.size() == 0 || (list[0] is string && isValidId(list[0])));
+    }
+
+    function isValidHttpsUrl(url) {
+      return url is string
+        && url.size() >= 10
+        && url.size() <= 1000
+        && url.matches('^https://.+');
+    }
+
+    function isValidDateStr(s) {
+      return s is string && s.size() >= 10 && s.size() <= 20 && s.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidLocalizedText(obj) {
+      return obj is map
+        && obj.keys().hasAll(['en', 'ar'])
+        && obj.keys().hasOnly(['en', 'ar'])
+        && obj.en is string && obj.en.size() >= 1 && obj.en.size() <= 400
+        && obj.ar is string && obj.ar.size() >= 1 && obj.ar.size() <= 400;
+    }
+
+    function isValidMemberUids(list) {
+      return list is list
+        && list.size() >= 1
+        && list.size() <= 100
+        && list[0] is string
+        && isValidId(list[0]);
+    }
+
+    function isWorkspaceMember(data) {
+      return existing().ownerId == request.auth.uid
+        || request.auth.uid in data.memberUids;
+    }
+
+    function isValidDiscipline(d) {
+      return d in ['civil', 'structural', 'mep', 'architectural', 'hse'];
+    }
+
+    function isValidApprovalStatus(s) {
+      return s in ['approved', 'approved_comments', 'under_review', 'revise_resubmit', 'rejected'];
+    }
+
+    function isValidRecordType(t) {
+      return t in ['project', 'wir', 'mir', 'submittal', 'drawing', 'task', 'document'];
+    }
+
+    function isValidPmsRole(r) {
+      return r in [
+        'ceo',
+        'project_director',
+        'accounts_manager',
+        'procurement_officer',
+        'hr_attendance',
+        'qa_qc_manager',
+        'resident_engineer',
+        'site_engineer',
+        'document_controller',
+        'planning_engineer'
+      ];
+    }
+
+    function isValidDepartmentPortal(d) {
+      return d in ['executive', 'project_management', 'accounts', 'procurement', 'attendance'];
+    }
+
+    function isValidPermissionsMap(p) {
+      return p is map
+        && p.keys().hasAll(['canCreateProjects', 'canApproveRegisters', 'canManageTasks', 'canUploadDocuments', 'canPostNotes'])
+        && p.keys().hasOnly([
+          'canCreateProjects',
+          'canApproveRegisters',
+          'canManageTasks',
+          'canUploadDocuments',
+          'canPostNotes',
+          'canManageAccounts',
+          'canManageProcurement',
+          'canManageAttendance',
+          'canViewActivityLog'
+        ])
+        && p.canCreateProjects is bool
+        && p.canApproveRegisters is bool
+        && p.canManageTasks is bool
+        && p.canUploadDocuments is bool
+        && p.canPostNotes is bool
+        && (!('canManageAccounts' in p) || p.canManageAccounts is bool)
+        && (!('canManageProcurement' in p) || p.canManageProcurement is bool)
+        && (!('canManageAttendance' in p) || p.canManageAttendance is bool)
+        && (!('canViewActivityLog' in p) || p.canViewActivityLog is bool);
+    }
+
+    function isAllFalsePermissions(p) {
+      return p.canCreateProjects == false
+        && p.canApproveRegisters == false
+        && p.canManageTasks == false
+        && p.canUploadDocuments == false
+        && p.canPostNotes == false
+        && (!('canManageAccounts' in p) || p.canManageAccounts == false)
+        && (!('canManageProcurement' in p) || p.canManageProcurement == false)
+        && (!('canManageAttendance' in p) || p.canManageAttendance == false)
+        && (!('canViewActivityLog' in p) || p.canViewActivityLog == false);
+    }
+
+    // Master Gate helpers
+    function isProjectMember(projectId) {
+      return isValidId(projectId)
+        && exists(/databases/$(database)/documents/projects/$(projectId))
+        && (
+          isAdmin()
+          || (
+            canAccessProject(projectId)
+            && (
+              get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+              || request.auth.uid in get(/databases/$(database)/documents/projects/$(projectId)).data.memberUids
+            )
+          )
+        );
+    }
+
+    function isProjectMemberAfter(projectId) {
+      return isValidId(projectId)
+        && existsAfter(/databases/$(database)/documents/projects/$(projectId))
+        && (
+          isAdmin()
+          || (
+            canAccessProject(projectId)
+            && (
+              getAfter(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+              || request.auth.uid in getAfter(/databases/$(database)/documents/projects/$(projectId)).data.memberUids
+            )
+          )
+        );
+    }
+
+    function matchesProjectMembersAfter(projectId, memberUids) {
+      return existsAfter(/databases/$(database)/documents/projects/$(projectId))
+        && (
+          isAdmin()
+          || memberUids == getAfter(/databases/$(database)/documents/projects/$(projectId)).data.memberUids
+        );
+    }
+
+    function matchesWorkspaceMembersAfter(memberUids) {
+      return isAdmin() || (
+        existsAfter(/databases/$(database)/documents/workspaces/kayanat_main)
+        && memberUids == getAfter(/databases/$(database)/documents/workspaces/kayanat_main).data.memberUids
+      );
+    }
+
+    function matchesDepartmentMembersAfter(fieldKey, memberUids) {
+      return isAdmin() || (
+        existsAfter(/databases/$(database)/documents/workspaces/kayanat_main)
+        && (
+          (fieldKey in getAfter(/databases/$(database)/documents/workspaces/kayanat_main).data
+            && memberUids == getAfter(/databases/$(database)/documents/workspaces/kayanat_main).data[fieldKey])
+          || (!(fieldKey in getAfter(/databases/$(database)/documents/workspaces/kayanat_main).data)
+            && memberUids == getAfter(/databases/$(database)/documents/workspaces/kayanat_main).data.memberUids)
+        )
+      );
+    }
+
+    function isCascadeDeletingProject(projectId) {
+      return isValidId(projectId)
+        && hasPerm('canCreateProjects')
+        && !existsAfter(/databases/$(database)/documents/projects/$(projectId));
+    }
+
+    function isCascadeDeletingParent(recordType, recordId) {
+      return isValidId(recordId) && (
+        (recordType == 'task' && !existsAfter(/databases/$(database)/documents/tasks/$(recordId)))
+        || (recordType == 'wir' && !existsAfter(/databases/$(database)/documents/wirs/$(recordId)))
+        || (recordType == 'mir' && !existsAfter(/databases/$(database)/documents/mirs/$(recordId)))
+      );
+    }
+
+    function isCascadeDeletingTask(taskId) {
+      return isValidId(taskId)
+        && !existsAfter(/databases/$(database)/documents/tasks/$(taskId));
+    }
+
+    // Entity Validation Blueprints
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'memberUids', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'memberUids', 'projectDefaultMemberUids', 'accountsMemberUids', 'procurementMemberUids', 'attendanceMemberUids', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
+        && isValidMemberUids(data.memberUids)
+        && (!('projectDefaultMemberUids' in data) || isValidMemberUids(data.projectDefaultMemberUids))
+        && (!('accountsMemberUids' in data) || isValidMemberUids(data.accountsMemberUids))
+        && (!('procurementMemberUids' in data) || isValidMemberUids(data.procurementMemberUids))
+        && (!('attendanceMemberUids' in data) || isValidMemberUids(data.attendanceMemberUids))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationPrefs(prefs) {
+      return prefs is map
+        && prefs.keys().hasAll(['emailEnabled', 'whatsappEnabled', 'notificationEmail', 'whatsappNumber'])
+        && prefs.keys().hasOnly(['emailEnabled', 'whatsappEnabled', 'notificationEmail', 'whatsappNumber'])
+        && prefs.emailEnabled is bool
+        && prefs.whatsappEnabled is bool
+        && prefs.notificationEmail is string && prefs.notificationEmail.size() <= 200
+        && prefs.whatsappNumber is string && prefs.whatsappNumber.size() <= 30;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'accessStatus', 'pmsRole', 'permissions', 'preferredLang', 'seeded', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'accessStatus', 'pmsRole', 'departmentPortal', 'permissions', 'assignedProjectIds', 'preferredLang', 'seeded', 'notificationPrefs', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 150
+        && data.role in ['member', 'admin']
+        && data.accessStatus in ['approved', 'pending', 'revoked']
+        && isValidPmsRole(data.pmsRole)
+        && (!('departmentPortal' in data) || isValidDepartmentPortal(data.departmentPortal))
+        && isValidPermissionsMap(data.permissions)
+        && (!('assignedProjectIds' in data) || isValidAssignedProjectIds(data.assignedProjectIds))
+        && data.preferredLang in ['en', 'ar']
+        && data.seeded is bool
+        && (!('notificationPrefs' in data) || isValidNotificationPrefs(data.notificationPrefs))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'code', 'name', 'client', 'location', 'manager', 'startDate', 'endDate', 'budgetSar', 'progress', 'status', 'activeWirs', 'openSubmittals', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'code', 'name', 'client', 'location', 'manager', 'startDate', 'endDate', 'budgetSar', 'progress', 'status', 'activeWirs', 'openSubmittals', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 40
+        && isValidLocalizedText(data.name)
+        && isValidLocalizedText(data.client)
+        && isValidLocalizedText(data.location)
+        && isValidLocalizedText(data.manager)
+        && isValidDateStr(data.startDate)
+        && isValidDateStr(data.endDate)
+        && data.budgetSar is number && data.budgetSar >= 0
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.status in ['active', 'planning', 'at_risk', 'completed']
+        && data.activeWirs is number && data.activeWirs >= 0
+        && data.openSubmittals is number && data.openSubmittals >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMilestone(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'projectId', 'wbsCode', 'title', 'phase', 'startDate', 'endDate', 'progress', 'isCritical', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'projectId', 'wbsCode', 'title', 'phase', 'startDate', 'endDate', 'progress', 'isCritical', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && data.wbsCode is string && data.wbsCode.size() >= 1 && data.wbsCode.size() <= 32
+        && isValidLocalizedText(data.title)
+        && isValidLocalizedText(data.phase)
+        && isValidDateStr(data.startDate)
+        && isValidDateStr(data.endDate)
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.isCritical is bool
+        && data.status in ['completed', 'in_progress', 'upcoming', 'delayed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'projectId', 'code', 'title', 'discipline', 'assignee', 'dueDate', 'priority', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'projectId', 'code', 'title', 'discipline', 'assignee', 'assigneeEmail', 'assigneeWhatsapp', 'startDate', 'dueDate', 'priority', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 40
+        && isValidLocalizedText(data.title)
+        && isValidDiscipline(data.discipline)
+        && isValidLocalizedText(data.assignee)
+        && (!('assigneeEmail' in data) || (data.assigneeEmail is string && data.assigneeEmail.size() <= 200))
+        && (!('assigneeWhatsapp' in data) || (data.assigneeWhatsapp is string && data.assigneeWhatsapp.size() <= 30))
+        && (!('startDate' in data) || (isValidDateStr(data.startDate) && data.startDate <= data.dueDate))
+        && isValidDateStr(data.dueDate)
+        && data.priority in ['high', 'medium', 'low']
+        && data.status in ['in_progress', 'pending', 'completed', 'blocked']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWir(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'projectId', 'refNo', 'title', 'discipline', 'zone', 'inspector', 'submittedDate', 'inspectionDate', 'status', 'remarks', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'projectId', 'refNo', 'title', 'discipline', 'zone', 'inspector', 'submittedDate', 'inspectionDate', 'status', 'remarks', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && data.refNo is string && data.refNo.size() >= 2 && data.refNo.size() <= 50
+        && isValidLocalizedText(data.title)
+        && isValidDiscipline(data.discipline)
+        && isValidLocalizedText(data.zone)
+        && isValidLocalizedText(data.inspector)
+        && isValidDateStr(data.submittedDate)
+        && isValidDateStr(data.inspectionDate)
+        && isValidApprovalStatus(data.status)
+        && isValidLocalizedText(data.remarks)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMir(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'projectId', 'refNo', 'material', 'supplier', 'batchNo', 'quantity', 'receivedDate', 'inspector', 'status', 'remarks', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'projectId', 'refNo', 'material', 'supplier', 'batchNo', 'quantity', 'receivedDate', 'inspector', 'status', 'remarks', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && data.refNo is string && data.refNo.size() >= 2 && data.refNo.size() <= 50
+        && isValidLocalizedText(data.material)
+        && isValidLocalizedText(data.supplier)
+        && data.batchNo is string && data.batchNo.size() >= 1 && data.batchNo.size() <= 80
+        && isValidLocalizedText(data.quantity)
+        && isValidDateStr(data.receivedDate)
+        && isValidLocalizedText(data.inspector)
+        && isValidApprovalStatus(data.status)
+        && isValidLocalizedText(data.remarks)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubmittal(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'projectId', 'refNo', 'title', 'csiDivision', 'manufacturer', 'revision', 'submittedDate', 'reviewer', 'status', 'remarks', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'projectId', 'refNo', 'title', 'csiDivision', 'manufacturer', 'revision', 'submittedDate', 'reviewer', 'status', 'remarks', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && data.refNo is string && data.refNo.size() >= 2 && data.refNo.size() <= 50
+        && isValidLocalizedText(data.title)
+        && data.csiDivision is string && data.csiDivision.size() >= 1 && data.csiDivision.size() <= 40
+        && isValidLocalizedText(data.manufacturer)
+        && data.revision is string && data.revision.size() >= 1 && data.revision.size() <= 20
+        && isValidDateStr(data.submittedDate)
+        && isValidLocalizedText(data.reviewer)
+        && isValidApprovalStatus(data.status)
+        && isValidLocalizedText(data.remarks)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDrawing(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'projectId', 'drawingNo', 'title', 'discipline', 'revision', 'stage', 'submittedDate', 'reviewer', 'status', 'remarks', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'projectId', 'drawingNo', 'title', 'discipline', 'revision', 'stage', 'submittedDate', 'reviewer', 'status', 'remarks', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && data.drawingNo is string && data.drawingNo.size() >= 2 && data.drawingNo.size() <= 60
+        && isValidLocalizedText(data.title)
+        && isValidDiscipline(data.discipline)
+        && data.revision is string && data.revision.size() >= 1 && data.revision.size() <= 20
+        && data.stage in ['IFC', 'Shop Drawing', 'As-Built']
+        && isValidDateStr(data.submittedDate)
+        && isValidLocalizedText(data.reviewer)
+        && isValidApprovalStatus(data.status)
+        && isValidLocalizedText(data.remarks)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'projectId', 'docNo', 'title', 'category', 'revision', 'uploadedBy', 'updatedDate', 'fileSize', 'format', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'projectId', 'docNo', 'title', 'category', 'revision', 'uploadedBy', 'updatedDate', 'fileSize', 'format', 'externalUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && data.docNo is string && data.docNo.size() >= 2 && data.docNo.size() <= 60
+        && isValidLocalizedText(data.title)
+        && data.category in ['specification', 'method_statement', 'hse_plan', 'contract', 'manual']
+        && data.revision is string && data.revision.size() >= 1 && data.revision.size() <= 20
+        && isValidLocalizedText(data.uploadedBy)
+        && isValidDateStr(data.updatedDate)
+        && data.fileSize is string && data.fileSize.size() >= 1 && data.fileSize.size() <= 20
+        && data.format is string && data.format.size() >= 1 && data.format.size() <= 20
+        && (!('externalUrl' in data) || isValidHttpsUrl(data.externalUrl))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeamMember(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'name', 'email', 'role', 'department', 'assignedProjects', 'active', 'lastActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'name', 'email', 'whatsappPhone', 'role', 'department', 'assignedProjects', 'assignedProjectIds', 'active', 'lastActive', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidLocalizedText(data.name)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && (!('whatsappPhone' in data) || (data.whatsappPhone is string && data.whatsappPhone.size() <= 30))
+        && isValidPmsRole(data.role)
+        && isValidLocalizedText(data.department)
+        && data.assignedProjects is number && data.assignedProjects >= 0
+        && (!('assignedProjectIds' in data) || isValidAssignedProjectIds(data.assignedProjectIds))
+        && data.active is bool
+        && isValidDateStr(data.lastActive)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'actorName', 'actorEmail', 'action', 'entityType', 'entityRef', 'summary', 'timestampIso', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'actorName', 'actorEmail', 'action', 'entityType', 'entityRef', 'summary', 'timestampIso', 'createdAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 150
+        && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 200
+        && data.action in ['project_created', 'project_updated', 'project_deleted', 'wir_created', 'wir_updated', 'wir_deleted', 'mir_created', 'mir_updated', 'mir_deleted', 'task_created', 'member_added', 'member_updated', 'member_removed', 'approval_updated', 'task_updated', 'task_deleted', 'member_toggled', 'attachment_added', 'note_posted', 'document_added', 'account_created', 'account_updated', 'procurement_created', 'procurement_updated', 'attendance_logged', 'attendance_updated', 'permission_updated', 'email_broadcast', 'workspace_initialized']
+        && data.entityType in ['project', 'wir', 'mir', 'submittal', 'drawing', 'task', 'document', 'attachment', 'note', 'accounts', 'procurement', 'attendance', 'member', 'user_access', 'workspace']
+        && data.entityRef is string && data.entityRef.size() >= 1 && data.entityRef.size() <= 80
+        && isValidLocalizedText(data.summary)
+        && data.timestampIso is string && data.timestampIso.size() >= 10 && data.timestampIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAccountEntry(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'projectId', 'refNo', 'title', 'entryType', 'party', 'amountSar', 'paidSar', 'dueDate', 'status', 'remarks', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'projectId', 'refNo', 'title', 'entryType', 'party', 'amountSar', 'paidSar', 'dueDate', 'status', 'remarks', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && data.refNo is string && data.refNo.size() >= 2 && data.refNo.size() <= 50
+        && isValidLocalizedText(data.title)
+        && data.entryType in ['ipc', 'invoice', 'expense', 'budget']
+        && isValidLocalizedText(data.party)
+        && data.amountSar is number && data.amountSar >= 0
+        && data.paidSar is number && data.paidSar >= 0
+        && isValidDateStr(data.dueDate)
+        && data.status in ['paid', 'approved', 'pending', 'overdue']
+        && isValidLocalizedText(data.remarks)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProcurementOrder(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'projectId', 'poNo', 'itemTitle', 'vendor', 'category', 'amountSar', 'orderDate', 'expectedDelivery', 'status', 'remarks', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'projectId', 'poNo', 'itemTitle', 'vendor', 'category', 'amountSar', 'orderDate', 'expectedDelivery', 'status', 'remarks', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && data.poNo is string && data.poNo.size() >= 2 && data.poNo.size() <= 50
+        && isValidLocalizedText(data.itemTitle)
+        && isValidLocalizedText(data.vendor)
+        && data.category in ['materials', 'equipment', 'subcontract', 'services']
+        && data.amountSar is number && data.amountSar >= 0
+        && isValidDateStr(data.orderDate)
+        && isValidDateStr(data.expectedDelivery)
+        && data.status in ['requested', 'rfq_sent', 'po_issued', 'in_transit', 'delivered']
+        && isValidLocalizedText(data.remarks)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceRecord(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'projectId', 'employeeUid', 'employeeName', 'employeeEmail', 'department', 'date', 'checkIn', 'checkOut', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'projectId', 'employeeUid', 'employeeName', 'employeeEmail', 'department', 'date', 'checkIn', 'checkOut', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && isValidId(data.employeeUid)
+        && isValidLocalizedText(data.employeeName)
+        && data.employeeEmail is string && data.employeeEmail.size() >= 3 && data.employeeEmail.size() <= 200
+        && data.department in ['project_management', 'accounts', 'procurement', 'executive', 'site_ops']
+        && isValidDateStr(data.date)
+        && data.checkIn is string && data.checkIn.size() >= 1 && data.checkIn.size() <= 16
+        && data.checkOut is string && data.checkOut.size() >= 1 && data.checkOut.size() <= 16
+        && data.status in ['present', 'late', 'remote', 'leave', 'absent']
+        && isValidLocalizedText(data.notes)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttachment(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'projectId', 'recordType', 'recordId', 'recordRef', 'fileName', 'mimeType', 'fileSizeBytes', 'inlineData', 'uploadedByName', 'uploadedByEmail', 'uploadedIso', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'projectId', 'recordType', 'recordId', 'recordRef', 'fileName', 'mimeType', 'fileSizeBytes', 'inlineData', 'externalUrl', 'uploadedByName', 'uploadedByEmail', 'uploadedIso', 'createdAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && isValidRecordType(data.recordType)
+        && isValidId(data.recordId)
+        && data.recordRef is string && data.recordRef.size() >= 1 && data.recordRef.size() <= 80
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120
+        && data.fileSizeBytes is number && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 2147483648
+        && data.inlineData is string && data.inlineData.size() >= 0 && data.inlineData.size() <= 980000
+        && (!('externalUrl' in data) || isValidHttpsUrl(data.externalUrl))
+        && data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 150
+        && data.uploadedByEmail is string && data.uploadedByEmail.size() >= 3 && data.uploadedByEmail.size() <= 200
+        && data.uploadedIso is string && data.uploadedIso.size() >= 10 && data.uploadedIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRecordNote(data) {
+      return data.keys().hasAll(['ownerId', 'memberUids', 'projectId', 'recordType', 'recordId', 'recordRef', 'entryKind', 'message', 'attachmentName', 'authorName', 'authorEmail', 'timestampIso', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUids', 'projectId', 'recordType', 'recordId', 'recordRef', 'entryKind', 'message', 'attachmentName', 'authorName', 'authorEmail', 'timestampIso', 'createdAt'])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && isValidRecordType(data.recordType)
+        && isValidId(data.recordId)
+        && data.recordRef is string && data.recordRef.size() >= 1 && data.recordRef.size() <= 80
+        && data.entryKind in ['chat', 'note']
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
+        && data.attachmentName is string && data.attachmentName.size() >= 0 && data.attachmentName.size() <= 200
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 150
+        && data.authorEmail is string && data.authorEmail.size() >= 3 && data.authorEmail.size() <= 200
+        && data.timestampIso is string && data.timestampIso.size() >= 10 && data.timestampIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDeliveryStatus(s) {
+      return s in ['sent', 'ready_link', 'disabled', 'failed'];
+    }
+
+    function isValidTaskNotification(data) {
+      return data.keys().hasAll([
+          'ownerId', 'memberUids', 'projectId', 'projectCode', 'taskId', 'taskCode',
+          'taskTitle', 'priority', 'dueDate', 'assigneeName', 'assigneeEmail',
+          'assigneeWhatsapp', 'assignedByName', 'assignedByEmail', 'notifyEmail',
+          'notifyWhatsapp', 'emailDeliveryStatus', 'whatsappDeliveryStatus',
+          'readByRecipient', 'timestampIso', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'memberUids', 'projectId', 'projectCode', 'taskId', 'taskCode',
+          'taskTitle', 'priority', 'dueDate', 'assigneeName', 'assigneeEmail',
+          'assigneeWhatsapp', 'assignedByName', 'assignedByEmail', 'notifyEmail',
+          'notifyWhatsapp', 'emailDeliveryStatus', 'whatsappDeliveryStatus',
+          'recipientCount', 'recipientEmails',
+          'readByRecipient', 'timestampIso', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && isValidId(data.projectId)
+        && data.projectCode is string && data.projectCode.size() >= 1 && data.projectCode.size() <= 40
+        && isValidId(data.taskId)
+        && data.taskCode is string && data.taskCode.size() >= 1 && data.taskCode.size() <= 40
+        && isValidLocalizedText(data.taskTitle)
+        && data.priority in ['high', 'medium', 'low']
+        && isValidDateStr(data.dueDate)
+        && data.assigneeName is string && data.assigneeName.size() >= 1 && data.assigneeName.size() <= 150
+        && data.assigneeEmail is string && data.assigneeEmail.size() <= 200
+        && data.assigneeWhatsapp is string && data.assigneeWhatsapp.size() <= 30
+        && data.assignedByName is string && data.assignedByName.size() >= 1 && data.assignedByName.size() <= 150
+        && data.assignedByEmail is string && data.assignedByEmail.size() >= 3 && data.assignedByEmail.size() <= 200
+        && data.notifyEmail is bool
+        && data.notifyWhatsapp is bool
+        && isValidDeliveryStatus(data.emailDeliveryStatus)
+        && isValidDeliveryStatus(data.whatsappDeliveryStatus)
+        && (!('recipientCount' in data) || (data.recipientCount is number && data.recipientCount >= 0 && data.recipientCount <= 100))
+        && (!('recipientEmails' in data) || (data.recipientEmails is list && data.recipientEmails.size() <= 50 && (data.recipientEmails.size() == 0 || (data.recipientEmails[0] is string && data.recipientEmails[0].size() <= 200))))
+        && data.readByRecipient is bool
+        && data.timestampIso is string && data.timestampIso.size() >= 10 && data.timestampIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+          'ownerId', 'memberUids', 'channelType', 'projectId', 'projectCode',
+          'senderUid', 'senderName', 'senderEmail', 'senderRole', 'message',
+          'attachmentName', 'attachmentMimeType', 'attachmentSizeBytes', 'attachmentInlineData',
+          'timestampIso', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'memberUids', 'channelType', 'projectId', 'projectCode',
+          'senderUid', 'senderName', 'senderEmail', 'senderRole', 'message',
+          'attachmentName', 'attachmentMimeType', 'attachmentSizeBytes', 'attachmentInlineData',
+          'timestampIso', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidMemberUids(data.memberUids)
+        && data.channelType in ['common', 'project']
+        && isValidId(data.projectId)
+        && data.projectCode is string && data.projectCode.size() >= 1 && data.projectCode.size() <= 40
+        && isValidId(data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 150
+        && data.senderEmail is string && data.senderEmail.size() >= 3 && data.senderEmail.size() <= 200
+        && isValidPmsRole(data.senderRole)
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
+        && data.attachmentName is string && data.attachmentName.size() <= 200
+        && data.attachmentMimeType is string && data.attachmentMimeType.size() <= 120
+        && data.attachmentSizeBytes is number && data.attachmentSizeBytes >= 0 && data.attachmentSizeBytes <= 2147483648
+        && data.attachmentInlineData is string && data.attachmentInlineData.size() <= 980000
+        && data.timestampIso is string && data.timestampIso.size() >= 10 && data.timestampIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    // Trusted Admin Role Registry (managed exclusively by bootstrapped primary admin)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isBootstrappedAdmin());
+      allow list: if false;
+      allow create: if isValidId(adminId)
+        && isBootstrappedAdmin()
+        && isValidAdminRecord(incoming())
+        && incoming().uid == adminId
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isBootstrappedAdmin();
+    }
+
+    // Shared Company Workspace Gate (non-PII membership registry)
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isSignedIn() && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(workspaceId)
+        && isAdmin()
+        && isValidWorkspace(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(workspaceId)
+        && isAdmin()
+        && isValidWorkspace(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'memberUids', 'projectDefaultMemberUids', 'accountsMemberUids', 'procurementMemberUids', 'attendanceMemberUids', 'updatedAt']);
+      allow delete: if isValidId(workspaceId) && isAdmin();
+    }
+
+    // User Profiles (PII-isolated, admin-gated access & granular permissions)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && incoming().role == 'admin' && incoming().accessStatus == 'approved') ||
+          (
+            incoming().role == 'member'
+            && incoming().accessStatus == 'pending'
+            && !(incoming().pmsRole in ['ceo', 'project_director'])
+            && incoming().seeded == false
+            && isAllFalsePermissions(incoming().permissions)
+            && (!('assignedProjectIds' in incoming()) || incoming().assignedProjectIds.size() == 0)
+          )
+        );
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUserProfile(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().uid == existing().uid
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            isOwner(userId)
+            && existing().accessStatus == 'approved'
+            && incoming().uid == existing().uid
+            && incoming().role == existing().role
+            && incoming().accessStatus == existing().accessStatus
+            && incoming().pmsRole == existing().pmsRole
+            && incoming().permissions == existing().permissions
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLang', 'seeded', 'notificationPrefs', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Projects (Master Resource; site_engineers strictly scoped to assignedProjectIds)
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isSignedIn() && canAccessProject(projectId) && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessProject(resource.id) && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(projectId)
+        && isVerified()
+        && isValidProject(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && hasPerm('canCreateProjects')
+        && (
+          isAdmin()
+          || (
+            existsAfter(/databases/$(database)/documents/workspaces/kayanat_main)
+            && getAfter(/databases/$(database)/documents/workspaces/kayanat_main).data.memberUids.hasAll(incoming().memberUids)
+          )
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId)
+        && isVerified()
+        && isValidProject(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && canAccessProject(projectId)
+            && hasPerm('canCreateProjects')
+            && existing().status != 'completed'
+            && incoming().ownerId == existing().ownerId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'client', 'location', 'manager', 'startDate', 'endDate', 'budgetSar', 'progress', 'status', 'activeWirs', 'openSubmittals', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(projectId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessProject(projectId) && hasPerm('canCreateProjects')) || isAdmin());
+    }
+
+    // Schedule Milestones (Master Gate -> Projects)
+    match /milestones/{milestoneId} {
+      allow get: if isValidId(milestoneId) && isSignedIn() && canAccessProject(existing().projectId) && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessProject(resource.data.projectId) && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(milestoneId)
+        && isVerified()
+        && isApprovedMember()
+        && isValidMilestone(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && isProjectMemberAfter(incoming().projectId)
+        && matchesProjectMembersAfter(incoming().projectId, incoming().memberUids)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(milestoneId)
+        && isVerified()
+        && isValidMilestone(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && isApprovedMember()
+            && isProjectMember(existing().projectId)
+            && existing().status != 'completed'
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(milestoneId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessProject(existing().projectId) && isApprovedMember()) || isAdmin());
+    }
+
+    // Engineering & Site Tasks (Master Gate -> Projects)
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && isSignedIn() && canAccessProject(existing().projectId) && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessProject(resource.data.projectId) && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(taskId)
+        && isVerified()
+        && isValidTask(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && hasPerm('canManageTasks')
+        && isProjectMemberAfter(incoming().projectId)
+        && matchesProjectMembersAfter(incoming().projectId, incoming().memberUids)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(taskId)
+        && isVerified()
+        && isValidTask(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && hasPerm('canManageTasks')
+            && isProjectMember(existing().projectId)
+            && existing().status != 'completed'
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'discipline', 'assignee', 'assigneeEmail', 'assigneeWhatsapp', 'startDate', 'dueDate', 'priority', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(taskId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessProject(existing().projectId) && (hasPerm('canManageTasks') || isCascadeDeletingProject(existing().projectId))) || isAdmin());
+    }
+
+    // Work Inspection Requests (Master Gate -> Projects)
+    match /wirs/{wirId} {
+      allow get: if isValidId(wirId) && isSignedIn() && canAccessProject(existing().projectId) && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessProject(resource.data.projectId) && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(wirId)
+        && isVerified()
+        && isApprovedMember()
+        && isValidWir(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && isProjectMemberAfter(incoming().projectId)
+        && matchesProjectMembersAfter(incoming().projectId, incoming().memberUids)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(wirId)
+        && isVerified()
+        && isValidWir(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && hasPerm('canApproveRegisters')
+            && isProjectMember(existing().projectId)
+            && existing().status != 'rejected'
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['refNo', 'title', 'discipline', 'zone', 'inspector', 'submittedDate', 'inspectionDate', 'status', 'remarks', 'updatedAt'])
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && isApprovedMember()
+            && isProjectMember(existing().projectId)
+            && existing().status != 'rejected'
+            && incoming().status == existing().status
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['refNo', 'title', 'discipline', 'zone', 'inspector', 'submittedDate', 'inspectionDate', 'remarks', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(wirId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessProject(existing().projectId) && (isApprovedMember() || isCascadeDeletingProject(existing().projectId))) || isAdmin());
+    }
+
+    // Material Inspection Requests (Master Gate -> Projects)
+    match /mirs/{mirId} {
+      allow get: if isValidId(mirId) && isSignedIn() && canAccessProject(existing().projectId) && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessProject(resource.data.projectId) && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(mirId)
+        && isVerified()
+        && isApprovedMember()
+        && isValidMir(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && isProjectMemberAfter(incoming().projectId)
+        && matchesProjectMembersAfter(incoming().projectId, incoming().memberUids)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(mirId)
+        && isVerified()
+        && isValidMir(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && hasPerm('canApproveRegisters')
+            && isProjectMember(existing().projectId)
+            && existing().status != 'rejected'
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['refNo', 'material', 'supplier', 'batchNo', 'quantity', 'receivedDate', 'inspector', 'status', 'remarks', 'updatedAt'])
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && isApprovedMember()
+            && isProjectMember(existing().projectId)
+            && existing().status != 'rejected'
+            && incoming().status == existing().status
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['refNo', 'material', 'supplier', 'batchNo', 'quantity', 'receivedDate', 'inspector', 'remarks', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(mirId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessProject(existing().projectId) && (isApprovedMember() || isCascadeDeletingProject(existing().projectId))) || isAdmin());
+    }
+
+    // Material Submittals (Master Gate -> Projects)
+    match /submittals/{submittalId} {
+      allow get: if isValidId(submittalId) && isSignedIn() && canAccessProject(existing().projectId) && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessProject(resource.data.projectId) && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(submittalId)
+        && isVerified()
+        && isApprovedMember()
+        && isValidSubmittal(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && isProjectMemberAfter(incoming().projectId)
+        && matchesProjectMembersAfter(incoming().projectId, incoming().memberUids)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(submittalId)
+        && isVerified()
+        && isValidSubmittal(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && hasPerm('canApproveRegisters')
+            && isProjectMember(existing().projectId)
+            && existing().status != 'rejected'
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'remarks', 'revision', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(submittalId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessProject(existing().projectId) && (hasPerm('canApproveRegisters') || isCascadeDeletingProject(existing().projectId))) || isAdmin());
+    }
+
+    // Drawing Approvals (Master Gate -> Projects)
+    match /drawings/{drawingId} {
+      allow get: if isValidId(drawingId) && isSignedIn() && canAccessProject(existing().projectId) && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessProject(resource.data.projectId) && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(drawingId)
+        && isVerified()
+        && isApprovedMember()
+        && isValidDrawing(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && isProjectMemberAfter(incoming().projectId)
+        && matchesProjectMembersAfter(incoming().projectId, incoming().memberUids)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(drawingId)
+        && isVerified()
+        && isValidDrawing(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && hasPerm('canApproveRegisters')
+            && isProjectMember(existing().projectId)
+            && existing().status != 'rejected'
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'remarks', 'revision', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(drawingId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessProject(existing().projectId) && (hasPerm('canApproveRegisters') || isCascadeDeletingProject(existing().projectId))) || isAdmin());
+    }
+
+    // Controlled Documents (Master Gate -> Projects)
+    match /documents/{documentId} {
+      allow get: if isValidId(documentId) && isSignedIn() && canAccessProject(existing().projectId) && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessProject(resource.data.projectId) && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(documentId)
+        && isVerified()
+        && isValidDocument(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && hasPerm('canUploadDocuments')
+        && isProjectMemberAfter(incoming().projectId)
+        && matchesProjectMembersAfter(incoming().projectId, incoming().memberUids)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(documentId)
+        && isVerified()
+        && isValidDocument(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && hasPerm('canUploadDocuments')
+            && isProjectMember(existing().projectId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['revision', 'updatedDate', 'externalUrl', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(documentId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessProject(existing().projectId) && (hasPerm('canUploadDocuments') || isCascadeDeletingProject(existing().projectId))) || isAdmin());
+    }
+
+    // Team Directory Members (admin-managed, shared with approved workspace members)
+    match /team_members/{memberId} {
+      allow get: if isValidId(memberId) && isSignedIn() && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(memberId)
+        && isVerified()
+        && isAdmin()
+        && isValidTeamMember(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(memberId)
+        && isVerified()
+        && isValidTeamMember(incoming())
+        && isAdmin()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(memberId) && isAdmin();
+    }
+
+    // Accounts & Financial Certificates (Strictly Admin, CEO/Director, or canManageAccounts)
+    match /accounts_entries/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn() && canAccessAccounts() && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessAccounts() && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(entryId)
+        && isVerified()
+        && canAccessAccounts()
+        && isValidAccountEntry(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && matchesDepartmentMembersAfter('accountsMemberUids', incoming().memberUids)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(entryId)
+        && isVerified()
+        && isValidAccountEntry(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && canAccessAccounts()
+            && incoming().ownerId == existing().ownerId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['projectId', 'refNo', 'title', 'entryType', 'party', 'amountSar', 'paidSar', 'dueDate', 'status', 'remarks', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(entryId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessAccounts()) || isAdmin());
+    }
+
+    // Procurement Orders & RFQs (Strictly Admin, CEO/Director, or canManageProcurement)
+    match /procurement_orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && canAccessProcurement() && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessProcurement() && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(orderId)
+        && isVerified()
+        && canAccessProcurement()
+        && isValidProcurementOrder(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && matchesDepartmentMembersAfter('procurementMemberUids', incoming().memberUids)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId)
+        && isVerified()
+        && isValidProcurementOrder(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && canAccessProcurement()
+            && incoming().ownerId == existing().ownerId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['projectId', 'poNo', 'itemTitle', 'vendor', 'category', 'amountSar', 'orderDate', 'expectedDelivery', 'status', 'remarks', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(orderId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessProcurement()) || isAdmin());
+    }
+
+    // Staff & Engineering Attendance Records (Strictly Admin, CEO/Director, or canManageAttendance)
+    match /attendance_records/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && canAccessAttendance() && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessAttendance() && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(recordId)
+        && isVerified()
+        && canAccessAttendance()
+        && isValidAttendanceRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && matchesDepartmentMembersAfter('attendanceMemberUids', incoming().memberUids)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(recordId)
+        && isVerified()
+        && isValidAttendanceRecord(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && canAccessAttendance()
+            && incoming().ownerId == existing().ownerId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['projectId', 'department', 'checkIn', 'checkOut', 'status', 'notes', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(recordId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessAttendance()) || isAdmin());
+    }
+
+    // Immutable Activity Log (readable by Projects Manager, CEO, Admin, or explicit permission)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && canAccessActivityLog() && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessActivityLog() && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(logId)
+        && isVerified()
+        && isApprovedMember()
+        && isValidAuditLog(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && matchesWorkspaceMembersAfter(incoming().memberUids)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(logId)
+        && isVerified()
+        && isAdmin()
+        && isValidAuditLog(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']);
+      allow delete: if false;
+    }
+
+    // Record File Attachments (Master Gate -> Projects, immutable payload; admin may sync memberUids)
+    match /attachments/{attachmentId} {
+      allow get: if isValidId(attachmentId) && isSignedIn() && canAccessProject(existing().projectId) && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessProject(resource.data.projectId) && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(attachmentId)
+        && isVerified()
+        && hasPerm('canUploadDocuments')
+        && isValidAttachment(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && isProjectMemberAfter(incoming().projectId)
+        && matchesProjectMembersAfter(incoming().projectId, incoming().memberUids)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(attachmentId)
+        && isVerified()
+        && isAdmin()
+        && isValidAttachment(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']);
+      allow delete: if isValidId(attachmentId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessProject(existing().projectId) && (hasPerm('canUploadDocuments') || isCascadeDeletingProject(existing().projectId) || isCascadeDeletingParent(existing().recordType, existing().recordId))) || isAdmin());
+    }
+
+    // Record Notes & Chat Messages (Master Gate -> Projects, append-only feed; admin may sync memberUids)
+    match /record_notes/{noteId} {
+      allow get: if isValidId(noteId) && isSignedIn() && canAccessProject(existing().projectId) && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessProject(resource.data.projectId) && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(noteId)
+        && isVerified()
+        && hasPerm('canPostNotes')
+        && isValidRecordNote(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && isProjectMemberAfter(incoming().projectId)
+        && matchesProjectMembersAfter(incoming().projectId, incoming().memberUids)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(noteId)
+        && isVerified()
+        && isAdmin()
+        && isValidRecordNote(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']);
+      allow delete: if isValidId(noteId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessProject(existing().projectId) && (hasPerm('canPostNotes') || isCascadeDeletingProject(existing().projectId) || isCascadeDeletingParent(existing().recordType, existing().recordId))) || isAdmin());
+    }
+
+    // Task Assignment Notifications (Master Gate -> Projects)
+    match /task_notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && canAccessProject(existing().projectId) && (isWorkspaceMember(existing()) || isAdmin());
+      allow list: if isSignedIn() && canAccessProject(resource.data.projectId) && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(notificationId)
+        && isVerified()
+        && isApprovedMember()
+        && isValidTaskNotification(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && isProjectMemberAfter(incoming().projectId)
+        && matchesProjectMembersAfter(incoming().projectId, incoming().memberUids)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId)
+        && isVerified()
+        && isValidTaskNotification(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().taskId == existing().taskId
+            && incoming().createdAt == existing().createdAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['readByRecipient', 'memberUids'])
+          ) ||
+          (
+            isWorkspaceMember(existing())
+            && canAccessProject(existing().projectId)
+            && isApprovedMember()
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().taskId == existing().taskId
+            && incoming().memberUids == existing().memberUids
+            && incoming().createdAt == existing().createdAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['readByRecipient'])
+          )
+        );
+      allow delete: if isValidId(notificationId) && isVerified() && ((isWorkspaceMember(existing()) && canAccessProject(existing().projectId) && (hasPerm('canManageTasks') || isCascadeDeletingProject(existing().projectId) || isCascadeDeletingTask(existing().taskId))) || isAdmin());
+    }
+
+    // Team Communication Chat Messages (Common Chat Box & Project Chat Box)
+    match /chat_messages/{messageId} {
+      allow get: if isValidId(messageId)
+        && isSignedIn()
+        && (
+          existing().channelType == 'common'
+            ? (isWorkspaceMember(existing()) || isAdmin())
+            : (canAccessProject(existing().projectId) && (isWorkspaceMember(existing()) || isAdmin()))
+        );
+      allow list: if isSignedIn()
+        && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isValidId(messageId)
+        && isVerified()
+        && hasPerm('canPostNotes')
+        && isValidChatMessage(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().senderUid == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && incoming().createdAt == request.time
+        && (
+          (incoming().channelType == 'common'
+            && incoming().projectId == 'common'
+            && matchesWorkspaceMembersAfter(incoming().memberUids))
+          || (incoming().channelType == 'project'
+            && incoming().projectId != 'common'
+            && isProjectMemberAfter(incoming().projectId)
+            && matchesProjectMembersAfter(incoming().projectId, incoming().memberUids))
+        );
+      allow update: if isValidId(messageId)
+        && isVerified()
+        && isAdmin()
+        && isValidChatMessage(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']);
+      allow delete: if isValidId(messageId)
+        && isVerified()
+        && (
+          isAdmin()
+          || (
+            isWorkspaceMember(existing())
+            && (
+              existing().senderUid == request.auth.uid
+              || (existing().channelType == 'project' && isCascadeDeletingProject(existing().projectId))
+            )
+          )
+        );
+    }
+  }
+}

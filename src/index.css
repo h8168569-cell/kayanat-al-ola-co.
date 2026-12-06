@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans-en: 'Figtree', system-ui, -apple-system, sans-serif;
+    --font-sans-ar: 'IBM Plex Sans Arabic', 'Figtree', system-ui, sans-serif;
+    --font-mono-data: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+    --kayanat-blue: #0068B3;
+    --kayanat-blue-hover: #00528E;
+    --kayanat-purple: #6F358E;
+    --kayanat-purple-hover: #592775;
+    --kayanat-gold: #F29B1E;
+    --kayanat-gold-ink: #965400;
+    --kayanat-canvas: #F4ECF8;
+    --kayanat-surface: #FFFFFF;
+    --kayanat-border: #DFC9EC;
+    --kayanat-ink: #231F20;
+    --kayanat-muted: #5E466E;
+  }
+
+  html[dir="ltr"] body {
+    font-family: var(--font-sans-en);
+  }
+
+  html[dir="rtl"] body {
+    font-family: var(--font-sans-ar);
+  }
+
+  body {
+    background-color: var(--kayanat-canvas);
+    color: var(--kayanat-ink);
+  }
+
+  .font-mono-data {
+    font-family: var(--font-mono-data);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.ease-architectural {
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

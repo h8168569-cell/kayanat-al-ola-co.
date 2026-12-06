@@ -1,0 +1,1044 @@
+{
+  "entities": {
+    "UserPermissions": {
+      "title": "UserPermissions",
+      "description": "Granular module permissions assigned by workspace administrator.",
+      "type": "object",
+      "properties": {
+        "canCreateProjects": { "type": "boolean" },
+        "canApproveRegisters": { "type": "boolean" },
+        "canManageTasks": { "type": "boolean" },
+        "canUploadDocuments": { "type": "boolean" },
+        "canPostNotes": { "type": "boolean" },
+        "canManageAccounts": { "type": "boolean" },
+        "canManageProcurement": { "type": "boolean" },
+        "canManageAttendance": { "type": "boolean" },
+        "canViewActivityLog": { "type": "boolean" }
+      },
+      "required": [
+        "canCreateProjects",
+        "canApproveRegisters",
+        "canManageTasks",
+        "canUploadDocuments",
+        "canPostNotes"
+      ]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Shared company workspace membership gate managed by workspace admin.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list of approved workspace user UIDs."
+        },
+        "accountsMemberUids": {
+          "type": "array",
+          "description": "Bounded list of approved user UIDs authorized to access Accounts."
+        },
+        "procurementMemberUids": {
+          "type": "array",
+          "description": "Bounded list of approved user UIDs authorized to access Procurement."
+        },
+        "attendanceMemberUids": {
+          "type": "array",
+          "description": "Bounded list of approved user UIDs authorized to access Attendance."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "memberUids", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account record with admin-controlled access status and module permissions.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "admin"]
+        },
+        "accessStatus": {
+          "type": "string",
+          "enum": ["approved", "pending", "revoked"]
+        },
+        "pmsRole": {
+          "type": "string",
+          "enum": [
+            "ceo",
+            "project_director",
+            "accounts_manager",
+            "procurement_officer",
+            "hr_attendance",
+            "qa_qc_manager",
+            "resident_engineer",
+            "site_engineer",
+            "document_controller",
+            "planning_engineer"
+          ]
+        },
+        "departmentPortal": {
+          "type": "string",
+          "enum": [
+            "executive",
+            "project_management",
+            "accounts",
+            "procurement",
+            "attendance"
+          ]
+        },
+        "permissions": { "$ref": "#/entities/UserPermissions" },
+        "assignedProjectIds": {
+          "type": "array",
+          "description": "Bounded list of project IDs assigned to a site engineer."
+        },
+        "preferredLang": {
+          "type": "string",
+          "enum": ["en", "ar"]
+        },
+        "seeded": {
+          "type": "boolean"
+        },
+        "notificationPrefs": { "$ref": "#/entities/UserNotificationPrefs" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "accessStatus",
+        "pmsRole",
+        "permissions",
+        "preferredLang",
+        "seeded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserNotificationPrefs": {
+      "title": "UserNotificationPrefs",
+      "description": "Personal task assignment notification channels for Email and WhatsApp.",
+      "type": "object",
+      "properties": {
+        "emailEnabled": { "type": "boolean" },
+        "whatsappEnabled": { "type": "boolean" },
+        "notificationEmail": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "whatsappNumber": { "type": "string", "minLength": 0, "maxLength": 30 }
+      },
+      "required": ["emailEnabled", "whatsappEnabled", "notificationEmail", "whatsappNumber"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Server-validated admin elevation grant managed by the primary workspace admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "LocalizedText": {
+      "title": "LocalizedText",
+      "description": "Bilingual English and Arabic text pair.",
+      "type": "object",
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "ar": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        }
+      },
+      "required": ["en", "ar"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Construction or engineering project contract managed in Kayanat PMS.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list of approved workspace user UIDs."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "name": { "$ref": "#/entities/LocalizedText" },
+        "client": { "$ref": "#/entities/LocalizedText" },
+        "location": { "$ref": "#/entities/LocalizedText" },
+        "manager": { "$ref": "#/entities/LocalizedText" },
+        "startDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "endDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "budgetSar": { "type": "number" },
+        "progress": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["active", "planning", "at_risk", "completed"]
+        },
+        "activeWirs": { "type": "number" },
+        "openSubmittals": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "code",
+        "name",
+        "client",
+        "location",
+        "manager",
+        "startDate",
+        "endDate",
+        "budgetSar",
+        "progress",
+        "status",
+        "activeWirs",
+        "openSubmittals",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScheduleMilestone": {
+      "title": "ScheduleMilestone",
+      "description": "WBS schedule milestone linked to a parent Project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "wbsCode": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "title": { "$ref": "#/entities/LocalizedText" },
+        "phase": { "$ref": "#/entities/LocalizedText" },
+        "startDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "endDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "progress": { "type": "number" },
+        "isCritical": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["completed", "in_progress", "upcoming", "delayed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "wbsCode",
+        "title",
+        "phase",
+        "startDate",
+        "endDate",
+        "progress",
+        "isCritical",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkTask": {
+      "title": "WorkTask",
+      "description": "Site or engineering task linked to a parent Project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "title": { "$ref": "#/entities/LocalizedText" },
+        "discipline": { "type": "string", "enum": ["civil", "structural", "mep", "architectural", "hse"] },
+        "assignee": { "$ref": "#/entities/LocalizedText" },
+        "assigneeEmail": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "assigneeWhatsapp": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "dueDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"] },
+        "status": { "type": "string", "enum": ["in_progress", "pending", "completed", "blocked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "code",
+        "title",
+        "discipline",
+        "assignee",
+        "dueDate",
+        "priority",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WIRItem": {
+      "title": "WIRItem",
+      "description": "Work Inspection Request linked to a parent Project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "refNo": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "title": { "$ref": "#/entities/LocalizedText" },
+        "discipline": { "type": "string", "enum": ["civil", "structural", "mep", "architectural", "hse"] },
+        "zone": { "$ref": "#/entities/LocalizedText" },
+        "inspector": { "$ref": "#/entities/LocalizedText" },
+        "submittedDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "inspectionDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["approved", "approved_comments", "under_review", "revise_resubmit", "rejected"] },
+        "remarks": { "$ref": "#/entities/LocalizedText" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "refNo",
+        "title",
+        "discipline",
+        "zone",
+        "inspector",
+        "submittedDate",
+        "inspectionDate",
+        "status",
+        "remarks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MIRItem": {
+      "title": "MIRItem",
+      "description": "Material Inspection Request linked to a parent Project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "refNo": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "material": { "$ref": "#/entities/LocalizedText" },
+        "supplier": { "$ref": "#/entities/LocalizedText" },
+        "batchNo": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "quantity": { "$ref": "#/entities/LocalizedText" },
+        "receivedDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "inspector": { "$ref": "#/entities/LocalizedText" },
+        "status": { "type": "string", "enum": ["approved", "approved_comments", "under_review", "revise_resubmit", "rejected"] },
+        "remarks": { "$ref": "#/entities/LocalizedText" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "refNo",
+        "material",
+        "supplier",
+        "batchNo",
+        "quantity",
+        "receivedDate",
+        "inspector",
+        "status",
+        "remarks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubmittalItem": {
+      "title": "SubmittalItem",
+      "description": "Technical material submittal linked to a parent Project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "refNo": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "title": { "$ref": "#/entities/LocalizedText" },
+        "csiDivision": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "manufacturer": { "$ref": "#/entities/LocalizedText" },
+        "revision": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "submittedDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "reviewer": { "$ref": "#/entities/LocalizedText" },
+        "status": { "type": "string", "enum": ["approved", "approved_comments", "under_review", "revise_resubmit", "rejected"] },
+        "remarks": { "$ref": "#/entities/LocalizedText" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "refNo",
+        "title",
+        "csiDivision",
+        "manufacturer",
+        "revision",
+        "submittedDate",
+        "reviewer",
+        "status",
+        "remarks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DrawingItem": {
+      "title": "DrawingItem",
+      "description": "Engineering drawing approval record linked to a parent Project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "drawingNo": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "title": { "$ref": "#/entities/LocalizedText" },
+        "discipline": { "type": "string", "enum": ["civil", "structural", "mep", "architectural", "hse"] },
+        "revision": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "stage": { "type": "string", "enum": ["IFC", "Shop Drawing", "As-Built"] },
+        "submittedDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "reviewer": { "$ref": "#/entities/LocalizedText" },
+        "status": { "type": "string", "enum": ["approved", "approved_comments", "under_review", "revise_resubmit", "rejected"] },
+        "remarks": { "$ref": "#/entities/LocalizedText" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "drawingNo",
+        "title",
+        "discipline",
+        "revision",
+        "stage",
+        "submittedDate",
+        "reviewer",
+        "status",
+        "remarks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DocumentItem": {
+      "title": "DocumentItem",
+      "description": "Controlled project document metadata linked to a parent Project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docNo": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "title": { "$ref": "#/entities/LocalizedText" },
+        "category": { "type": "string", "enum": ["specification", "method_statement", "hse_plan", "contract", "manual"] },
+        "revision": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "uploadedBy": { "$ref": "#/entities/LocalizedText" },
+        "updatedDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "fileSize": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "format": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "externalUrl": { "type": "string", "minLength": 0, "maxLength": 1000, "description": "Optional OneDrive/SharePoint HTTPS share URL for large files." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "docNo",
+        "title",
+        "category",
+        "revision",
+        "uploadedBy",
+        "updatedDate",
+        "fileSize",
+        "format",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Project team directory member shared across approved workspace users.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "name": { "$ref": "#/entities/LocalizedText" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "whatsappPhone": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "ceo",
+            "project_director",
+            "accounts_manager",
+            "procurement_officer",
+            "hr_attendance",
+            "qa_qc_manager",
+            "resident_engineer",
+            "site_engineer",
+            "document_controller",
+            "planning_engineer"
+          ]
+        },
+        "department": { "$ref": "#/entities/LocalizedText" },
+        "assignedProjects": { "type": "number" },
+        "assignedProjectIds": { "type": "array", "description": "Optional list of assigned project IDs linked to this team member." },
+        "active": { "type": "boolean" },
+        "lastActive": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "name",
+        "email",
+        "role",
+        "department",
+        "assignedProjects",
+        "active",
+        "lastActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable chronological audit trail entry for user actions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "actorEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "action": {
+          "type": "string",
+          "enum": [
+            "project_created",
+            "project_updated",
+            "project_deleted",
+            "wir_created",
+            "wir_updated",
+            "wir_deleted",
+            "mir_created",
+            "mir_updated",
+            "mir_deleted",
+            "task_created",
+            "member_added",
+            "member_updated",
+            "member_removed",
+            "approval_updated",
+            "task_updated",
+            "task_deleted",
+            "member_toggled",
+            "attachment_added",
+            "note_posted",
+            "document_added",
+            "account_created",
+            "account_updated",
+            "procurement_created",
+            "procurement_updated",
+            "attendance_logged",
+            "attendance_updated",
+            "permission_updated",
+            "email_broadcast",
+            "workspace_initialized"
+          ]
+        },
+        "entityType": {
+          "type": "string",
+          "enum": [
+            "project",
+            "wir",
+            "mir",
+            "submittal",
+            "drawing",
+            "task",
+            "document",
+            "attachment",
+            "note",
+            "accounts",
+            "procurement",
+            "attendance",
+            "member",
+            "user_access",
+            "workspace"
+          ]
+        },
+        "entityRef": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "summary": { "$ref": "#/entities/LocalizedText" },
+        "timestampIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "actorName",
+        "actorEmail",
+        "action",
+        "entityType",
+        "entityRef",
+        "summary",
+        "timestampIso",
+        "createdAt"
+      ]
+    },
+    "RecordAttachment": {
+      "title": "RecordAttachment",
+      "description": "File attachment metadata and bounded inline payload linked to a project record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordType": { "type": "string", "enum": ["project", "wir", "mir", "submittal", "drawing", "task", "document"] },
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordRef": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "fileSizeBytes": { "type": "number" },
+        "inlineData": { "type": "string", "minLength": 0, "maxLength": 980000 },
+        "externalUrl": { "type": "string", "minLength": 0, "maxLength": 1000, "description": "Optional OneDrive/SharePoint HTTPS share URL for large files." },
+        "uploadedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "uploadedByEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "uploadedIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "recordType",
+        "recordId",
+        "recordRef",
+        "fileName",
+        "mimeType",
+        "fileSizeBytes",
+        "inlineData",
+        "uploadedByName",
+        "uploadedByEmail",
+        "uploadedIso",
+        "createdAt"
+      ]
+    },
+    "RecordNote": {
+      "title": "RecordNote",
+      "description": "Note or chat message attached to a project record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordType": { "type": "string", "enum": ["project", "wir", "mir", "submittal", "drawing", "task", "document"] },
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordRef": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "entryKind": { "type": "string", "enum": ["chat", "note"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "attachmentName": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "authorEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "timestampIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "recordType",
+        "recordId",
+        "recordRef",
+        "entryKind",
+        "message",
+        "attachmentName",
+        "authorName",
+        "authorEmail",
+        "timestampIso",
+        "createdAt"
+      ]
+    },
+    "AccountEntry": {
+      "title": "AccountEntry",
+      "description": "Financial account entry, IPC certificate, invoice, or project expense.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "refNo": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "title": { "$ref": "#/entities/LocalizedText" },
+        "entryType": { "type": "string", "enum": ["ipc", "invoice", "expense", "budget"] },
+        "party": { "$ref": "#/entities/LocalizedText" },
+        "amountSar": { "type": "number" },
+        "paidSar": { "type": "number" },
+        "dueDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["paid", "approved", "pending", "overdue"] },
+        "remarks": { "$ref": "#/entities/LocalizedText" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "refNo",
+        "title",
+        "entryType",
+        "party",
+        "amountSar",
+        "paidSar",
+        "dueDate",
+        "status",
+        "remarks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProcurementOrder": {
+      "title": "ProcurementOrder",
+      "description": "Purchase order, RFQ, or material/subcontract procurement record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "poNo": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "itemTitle": { "$ref": "#/entities/LocalizedText" },
+        "vendor": { "$ref": "#/entities/LocalizedText" },
+        "category": { "type": "string", "enum": ["materials", "equipment", "subcontract", "services"] },
+        "amountSar": { "type": "number" },
+        "orderDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "expectedDelivery": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["requested", "rfq_sent", "po_issued", "in_transit", "delivered"] },
+        "remarks": { "$ref": "#/entities/LocalizedText" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "poNo",
+        "itemTitle",
+        "vendor",
+        "category",
+        "amountSar",
+        "orderDate",
+        "expectedDelivery",
+        "status",
+        "remarks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily staff and engineering attendance check-in/check-out log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeName": { "$ref": "#/entities/LocalizedText" },
+        "employeeEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "department": { "type": "string", "enum": ["project_management", "accounts", "procurement", "executive", "site_ops"] },
+        "date": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "checkIn": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "checkOut": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "status": { "type": "string", "enum": ["present", "late", "remote", "leave", "absent"] },
+        "notes": { "$ref": "#/entities/LocalizedText" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "employeeUid",
+        "employeeName",
+        "employeeEmail",
+        "department",
+        "date",
+        "checkIn",
+        "checkOut",
+        "status",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TaskNotification": {
+      "title": "TaskNotification",
+      "description": "Task assignment notification record tracking Email and WhatsApp alert delivery.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace user UIDs." },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "taskTitle": { "$ref": "#/entities/LocalizedText" },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"] },
+        "dueDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "assigneeName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "assigneeEmail": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "assigneeWhatsapp": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "assignedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "assignedByEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "notifyEmail": { "type": "boolean" },
+        "notifyWhatsapp": { "type": "boolean" },
+        "emailDeliveryStatus": { "type": "string", "enum": ["sent", "ready_link", "disabled", "failed"] },
+        "whatsappDeliveryStatus": { "type": "string", "enum": ["sent", "ready_link", "disabled", "failed"] },
+        "recipientCount": { "type": "number" },
+        "recipientEmails": {
+          "type": "array",
+          "description": "Bounded list of recipient email addresses when sending updates to multiple team members."
+        },
+        "readByRecipient": { "type": "boolean" },
+        "timestampIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "projectId",
+        "projectCode",
+        "taskId",
+        "taskCode",
+        "taskTitle",
+        "priority",
+        "dueDate",
+        "assigneeName",
+        "assigneeEmail",
+        "assigneeWhatsapp",
+        "assignedByName",
+        "assignedByEmail",
+        "notifyEmail",
+        "notifyWhatsapp",
+        "emailDeliveryStatus",
+        "whatsappDeliveryStatus",
+        "readByRecipient",
+        "timestampIso",
+        "createdAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Team communication message for Common Chat Box (all approved users) or Project Chat Box (project-scoped).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of approved workspace or project user UIDs." },
+        "channelType": { "type": "string", "enum": ["common", "project"] },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "senderEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "senderRole": {
+          "type": "string",
+          "enum": [
+            "ceo",
+            "project_director",
+            "accounts_manager",
+            "procurement_officer",
+            "hr_attendance",
+            "qa_qc_manager",
+            "resident_engineer",
+            "site_engineer",
+            "document_controller",
+            "planning_engineer"
+          ]
+        },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "attachmentName": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "attachmentMimeType": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "attachmentSizeBytes": { "type": "number" },
+        "attachmentInlineData": { "type": "string", "minLength": 0, "maxLength": 980000 },
+        "timestampIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "memberUids",
+        "channelType",
+        "projectId",
+        "projectCode",
+        "senderUid",
+        "senderName",
+        "senderEmail",
+        "senderRole",
+        "message",
+        "attachmentName",
+        "attachmentMimeType",
+        "attachmentSizeBytes",
+        "attachmentInlineData",
+        "timestampIso",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Trusted admin role registry managed exclusively by the bootstrapped workspace admin."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Shared company workspace membership gate managed by workspace admin."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user account profiles with admin-approved status and permissions (PII-isolated to owner or admin)."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Kayanat PMS project contracts shared across approved workspace members."
+    },
+    "/milestones/{milestoneId}": {
+      "schema": { "$ref": "#/entities/ScheduleMilestone" },
+      "description": "Master schedule milestones referencing parent projects."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/WorkTask" },
+      "description": "Engineering and site tasks referencing parent projects."
+    },
+    "/wirs/{wirId}": {
+      "schema": { "$ref": "#/entities/WIRItem" },
+      "description": "Work Inspection Requests referencing parent projects."
+    },
+    "/mirs/{mirId}": {
+      "schema": { "$ref": "#/entities/MIRItem" },
+      "description": "Material Inspection Requests referencing parent projects."
+    },
+    "/submittals/{submittalId}": {
+      "schema": { "$ref": "#/entities/SubmittalItem" },
+      "description": "Material Submittals referencing parent projects."
+    },
+    "/drawings/{drawingId}": {
+      "schema": { "$ref": "#/entities/DrawingItem" },
+      "description": "Drawing Approvals referencing parent projects."
+    },
+    "/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/DocumentItem" },
+      "description": "Controlled documents referencing parent projects."
+    },
+    "/team_members/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Team directory records shared across approved workspace members."
+    },
+    "/accounts_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/AccountEntry" },
+      "description": "Financial IPC, invoice, expense, and budget entries shared across authorized workspace members."
+    },
+    "/procurement_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ProcurementOrder" },
+      "description": "Purchase orders and RFQ procurement items shared across authorized workspace members."
+    },
+    "/attendance_records/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily staff attendance records with self check-in/out and HR/PM/CEO management."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable chronological activity log entries for Projects Manager and CEO."
+    },
+    "/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/RecordAttachment" },
+      "description": "File attachments linked to project records with Master Gate membership."
+    },
+    "/record_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/RecordNote" },
+      "description": "Notes and chat messages linked to project records with Master Gate membership."
+    },
+    "/task_notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/TaskNotification" },
+      "description": "Task assignment alert logs tracking Email and WhatsApp delivery with Master Gate membership."
+    },
+    "/chat_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Human-to-human Common Chat Box and Project Chat Box messages with workspace or project Master Gate membership."
+    }
+  }
+}

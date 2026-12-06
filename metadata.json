@@ -1,0 +1,8 @@
+{
+  "name": "Kayanat Al Ola Co.",
+  "description": "Bilingual (English/Arabic) Project Management System prototype for Kayanat Al Ola For Projects.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
